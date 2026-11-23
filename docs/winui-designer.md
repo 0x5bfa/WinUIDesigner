@@ -225,6 +225,7 @@ Failures can occur before the surface starts, while the connection initializes, 
 | Startup and communication | Log startup exceptions and child-process exits; bound frame sizes and fail incomplete messages. |
 | Document construction | Attempt the action-based loading alternative, then return construction failure information and publish error notifications. |
 | Runtime operations | Return contract-specific failure results or notifications; dispatcher work observes cancellation and timeouts. |
+| Clipboard | Read a clipboard that cannot be opened as an empty one, so a paste during the outage ends with the shared designer's message "The copied content cannot be pasted here." instead of failing the designer. |
 | Shutdown | Cancel pending protocol work, release document services and native windows, and dispose the connection. |
 
 ```mermaid
@@ -255,6 +256,8 @@ sequenceDiagram
         App->>App: Dispose the protocol handler and pipes
     end
 ```
+
+The shared designer reads the clipboard through the `IClipboard` of the scene view model. On every refresh of its Paste command it asks whether the clipboard holds the designer's format (`PasteCommand` → `ClipboardHandler.CanPasteData` → `ContainsData`); WPF answers that with `IsClipboardFormatAvailable`, which does not open the clipboard and does not fail. The reads that open the clipboard go through `GetDataObject`: each paste, and every refresh of the Paste command while text is edited in place (`ClipboardHandler.CanPasteText`). While another process keeps the clipboard open, or the session is locked, WPF tries such a read ten times, 100 ms apart, on the UI thread and then throws `CLIPBRD_E_CANT_OPEN`. The shared designer's paste does not survive that: `SafeDataObject.FromClipboard` turns the failure into `null`, which `PasteCommand.PasteData` then uses, and `DataObjectPasteHandler.Paste` does not catch it. Either way the shared designer treats it as an unhandled exception: it replaces the design surface with the exception and ends the surface process. The scene view model accepts its clipboard as a settable `IClipboard`, so the extension gives it a [guarded clipboard](../src/WinUIDesigner.Vsix/Platform/GuardedClipboard.cs): a read that fails counts as an empty clipboard (an empty data object rather than `null`, so a paste ends with the shared designer's message "The copied content cannot be pasted here." in the English Visual Studio 18.13); for two seconds after a failure, the reads that open the clipboard get the same answer without waiting again; the format question is always passed through; and each outage is logged once, its end when a read that opens the clipboard or a write succeeds. Writing is passed through, because the shared designer already reports a failed copy to the user.
 
 Closing a document releases its surface and document-owned state. Resources shared with another document are retained until their remaining owners are released. Document closure and process shutdown are separate lifetimes; the connection can serve more than one document.
 
