@@ -11,14 +11,28 @@
 		<Compile Include="../../src/WinUIDesigner.Surface/Common/DispatcherOperation.cs" Link="DispatcherOperation.cs" Visible="false" />
 		<Compile Include="../../src/WinUIDesigner.Surface/Runtime/RuntimeMemberResolver.cs" Link="RuntimeMemberResolver.cs" Visible="false" />
 		<Compile Include="../../src/WinUIDesigner.Surface/Runtime/RuntimeTypeNameSerializer.cs" Link="RuntimeTypeNameSerializer.cs" Visible="false" />
+		<Compile Include="../../src/WinUIDesigner.Surface/Runtime/ProjectionMetadataRules.cs" Link="ProjectionMetadataRules.cs" Visible="false" />
 		<Compile Include="../../src/WinUIDesigner.Surface/Common/DocumentConstructionException.cs" Link="DocumentConstructionException.cs" Visible="false" />
 		<Compile Include="../../src/WinUIDesigner.Surface/Common/ObjectIdentityRegistry.cs" Link="ObjectIdentityRegistry.cs" Visible="false" />
 		<Compile Include="../../src/WinUIDesigner.Surface/Common/DocumentScope.cs" Link="DocumentScope.cs" Visible="false" />
+		<Compile Include="../../src/WinUIDesigner.Shared/Markup/**/*.cs" Link="Shared/Markup/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+		<Compile Include="../../src/WinUIDesigner.Shared/Protocol/**/*.cs" Link="Shared/Protocol/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+		<Compile Include="../../src/WinUIDesigner.Shared/DesignTime/**/*.cs" Link="Shared/DesignTime/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+		<Compile Include="../../src/WinUIDesigner.Surface/Markup/**/*.cs" Link="Surface/Markup/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+		<Compile Include="../../src/WinUIDesigner.Vsix/Platform/XamlConditionAnswers.cs" Link="Vsix/XamlConditionAnswers.cs" Visible="false" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<Reference Include="Microsoft.VisualStudio.DesignTools.RuntimeHostBase">
 			<HintPath>$(VsInstallRoot)/Common7/IDE/PrivateAssemblies/Microsoft.VisualStudio.DesignTools.RuntimeHostBase.dll</HintPath>
+		</Reference>
+	</ItemGroup>
+
+	<!-- The design-time options of the CreateSurface request, read with Visual Studio's own protocol types. -->
+	<ItemGroup>
+		<Compile Include="../../src/WinUIDesigner.Surface/Common/CreateSurfaceRequestContract.cs" Link="CreateSurfaceRequestContract.cs" Visible="false" />
+		<Reference Include="Microsoft.VisualStudio.DesignTools.RuntimeHost">
+			<HintPath>$(VsInstallRoot)/Common7/IDE/PrivateAssemblies/Microsoft.VisualStudio.DesignTools.RuntimeHost.dll</HintPath>
 		</Reference>
 	</ItemGroup>
 
