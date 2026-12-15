@@ -1,0 +1,44 @@
+name: Verify VS 2022 VSIX
+
+on:
+  push:
+    branches: [codex/vs2022-vsix-verification]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: microsoft/setup-msbuild@v3
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Build with Visual Studio 2022
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -format json | ConvertFrom-Json
+          Write-Host "Visual Studio version $($vs.installationVersion)"
+          if ($vs.installationVersion -notlike '17.14.*') {
+            throw "Expected Visual Studio 17.14."
+          }
+          msbuild .\WinUIDesigner.slnx /restore /p:Configuration=Release /p:DeployExtension=false /nologo /verbosity:minimal /m
+          exit $LASTEXITCODE
+      - name: Upload VSIX
+        uses: actions/upload-artifact@v7
+        with:
+          name: WinUIDesigner-VS2022
+          path: src/WinUIDesigner.Vsix/bin/Release/net472/WinUIDesigner.vsix
+          if-no-files-found: error
+      - name: Run Surface tests
+        shell: pwsh
+        run: |
+          .\tests\WinUIDesigner.Surface.Tests\bin\Release\net8.0\WinUIDesigner.Surface.Tests.exe
+          exit $LASTEXITCODE
+      - name: Run VSIX tests
+        shell: pwsh
+        run: dotnet test .\tests\WinUIDesigner.Vsix.Tests\WinUIDesigner.Vsix.Tests.csproj --configuration Release --no-build
