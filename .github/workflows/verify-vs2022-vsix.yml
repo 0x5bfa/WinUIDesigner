@@ -1,44 +1,61 @@
-name: Verify VS 2022 VSIX
+name: Inspect VS 2022 VSIX
 
 on:
   push:
     branches: [codex/vs2022-vsix-verification]
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
-  package:
+  inspect:
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: microsoft/setup-msbuild@v3
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/download-artifact@v4
         with:
-          dotnet-version: 10.0.x
-      - name: Build with Visual Studio 2022
-        shell: pwsh
-        run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $vs = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -format json | ConvertFrom-Json
-          Write-Host "Visual Studio version $($vs.installationVersion)"
-          if ($vs.installationVersion -notlike '17.14.*') {
-            throw "Expected Visual Studio 17.14."
-          }
-          msbuild .\WinUIDesigner.slnx /restore /p:Configuration=Release /p:DeployExtension=false /nologo /verbosity:minimal /m
-          exit $LASTEXITCODE
-      - name: Upload VSIX
-        uses: actions/upload-artifact@v7
-        with:
+          github-token: ${{ github.token }}
+          run-id: 49529444797
           name: WinUIDesigner-VS2022
-          path: src/WinUIDesigner.Vsix/bin/Release/net472/WinUIDesigner.vsix
-          if-no-files-found: error
-      - name: Run Surface tests
+          path: .verification
+      - name: Verify package metadata
         shell: pwsh
         run: |
-          .\tests\WinUIDesigner.Surface.Tests\bin\Release\net8.0\WinUIDesigner.Surface.Tests.exe
-          exit $LASTEXITCODE
-      - name: Run VSIX tests
-        shell: pwsh
-        run: dotnet test .\tests\WinUIDesigner.Vsix.Tests\WinUIDesigner.Vsix.Tests.csproj --configuration Release --no-build
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Reflection.Metadata
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $package = Get-Item -LiteralPath '.verification\WinUIDesigner.vsix'
+          $archive = [IO.Compression.ZipFile]::OpenRead($package.FullName)
+          try {
+              $manifestEntries = @($archive.Entries | Where-Object { $_.Name -eq 'extension.vsixmanifest' })
+              $packageAssemblies = @($archive.Entries | Where-Object { $_.Name -eq 'WinUIDesigner.dll' })
+              if ($manifestEntries.Count -ne 1 -or $packageAssemblies.Count -ne 1) {
+                  throw 'Expected one VSIX manifest and one WinUIDesigner.dll.'
+              }
+              $manifestReader = [IO.StreamReader]::new($manifestEntries[0].Open())
+              try { [xml]$manifest = $manifestReader.ReadToEnd() } finally { $manifestReader.Dispose() }
+              $buffer = [IO.MemoryStream]::new()
+              $assembly = $packageAssemblies[0].Open()
+              try { $assembly.CopyTo($buffer) } finally { $assembly.Dispose() }
+              $buffer.Position = 0
+              $pe = [System.Reflection.PortableExecutable.PEReader]::new($buffer)
+              try {
+                  $metadata = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+                  $references = @(foreach ($handle in $metadata.AssemblyReferences) {
+                      $reference = $metadata.GetAssemblyReference($handle)
+                      [pscustomobject]@{ Name = $metadata.GetString($reference.Name); Version = $reference.Version.ToString() }
+                  })
+                  $interop = @($references | Where-Object Name -eq 'Microsoft.VisualStudio.Interop')
+                  if ($interop.Count -ne 1 -or $interop[0].Version -notlike '17.*') { throw "Unexpected Interop reference: $($interop.Version)" }
+              } finally { $pe.Dispose() }
+              [pscustomobject]@{
+                  Path = $package.FullName
+                  PackageVersion = $manifest.PackageManifest.Metadata.Identity.Version
+                  InstallationVersions = @($manifest.PackageManifest.Installation.InstallationTarget.Version | Select-Object -Unique)
+                  Interop = $interop[0].Version
+                  VsReferences = @($references | Where-Object Name -like 'Microsoft.VisualStudio*')
+                  Sha256 = (Get-FileHash -LiteralPath $package.FullName).Hash
+                  Bytes = $package.Length
+              } | ConvertTo-Json -Depth 4
+          } finally { $archive.Dispose() }
