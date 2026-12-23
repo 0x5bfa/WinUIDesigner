@@ -16,23 +16,9 @@ Download and open a vsix file from Visual Studio Marketplace. WinUI 3 designer w
 - `Window` and its subclasses cannot be previewed; only `FrameworkElement` subclasses are supported.
 - Windows App SDK 2.5.1 is required.
 
-## Structure
+## Architecture
 
-**`WinUIDesigner.Shared`**
-
-A Visual Studio shared source project. It contains the common designer protocol message IDs, the app-resources request contract, and `WinUIDesignerLogger`.
-
-**`WinUIDesigner.DiagnosticsTap`**
-
-A native DLL loaded by the isolated WinUI surface process. It attaches to WinUI XAML Diagnostics, exposes property-value-source queries and rendering control to the managed surface, and implements the diagnostics TAP COM entry points.
-
-**`WinUIDesigner.Surface`**
-
-The self-contained WinUI 3 designer surface (`WinUISurface.exe`). It connects to Visual Studio through the designer's TAP/pipe contracts, builds and updates the XAML document, and handles designer operations such as selection, hit testing, property values, and layout. It calls `WinUIDesigner.DiagnosticsTap.dll` for native XAML diagnostics that are not exposed by the public WinUI API.
-
-**`WinUIDesigner.Vsix`**
-
-The in-process Visual Studio extension. It registers the WinUI XAML runtime, selects the WinUI platform implementation, reuses Visual Studio's designer host and process-isolation services, stages and launches `WinUISurface.exe`, and provides Toolbox integration.
+See [Architecture](docs/architecture.md) for the Visual Studio designer's processing flow and implementation details.
 
 ```mermaid
 flowchart TB
@@ -43,10 +29,6 @@ flowchart TB
     TAP <-->|XAML diagnostics| XAML["WinUI 3 XAML runtime"]
     SURFACE -->|Create and update objects| XAML
 ```
-
-## Architecture
-
-See [Architecture](docs/architecture.md) for the designer's processing flow and implementation details.
 
 ## Diagnostics
 
